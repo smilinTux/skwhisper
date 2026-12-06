@@ -268,12 +268,14 @@ def _is_cron_session(path: Path) -> bool:
 
 def _get_recent_context(config: Config) -> str:
     """Extract text from the most recent active sessions, prioritizing human-driven ones."""
-    sessions_dir = config.sessions_dir
-    # Get most recent active .jsonl files by mtime. Session dirs are symlink
-    # farms; a link whose transcript was pruned dangles, and one unreadable
-    # entry must never abort curation, so skip anything that cannot be stat'd.
+    # Get most recent active .jsonl files by mtime (sessions_dir plus the
+    # session_dirs roots). A symlink whose transcript was pruned dangles, and
+    # one unreadable entry must never abort curation, so skip anything that
+    # cannot be stat'd.
+    from .watcher import session_files
+
     stamped = []
-    for p in sessions_dir.glob("*.jsonl"):
+    for p in session_files(config):
         try:
             stamped.append((p.stat().st_mtime, p))
         except OSError:
