@@ -1,5 +1,6 @@
 """Transcript Watcher — monitors and digests OpenClaw session transcripts."""
 
+import fnmatch
 import json
 import time
 import logging
@@ -38,6 +39,46 @@ _INJECTED_PREFIXES = (
 )
 
 
+_headless_cache: dict[Path, bool] = {}
+
+
+def is_headless_session(path: Path, scan_lines: int = 40) -> bool:
+    """True for a headless one-shot transcript: Claude Code `claude -p` or an
+    SDK program (entrypoint ``sdk-*``) and `codex exec` (session_meta
+    originator ``codex_exec`` or source ``exec``). T3 Code threads (entrypoint
+    ``t3-code``, originator ``T3 Code``) and interactive CLI sessions are not
+    headless. Decided from the first lines, cached per path."""
+    if path in _headless_cache:
+        return _headless_cache[path]
+    verdict = None
+    try:
+        with open(path, "r") as f:
+            for _ in range(scan_lines):
+                line = f.readline()
+                if not line:
+                    break
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(entry, dict):
+                    continue
+                if entry.get("type") == "session_meta" and isinstance(entry.get("payload"), dict):
+                    meta = entry["payload"]
+                    verdict = meta.get("originator") == "codex_exec" or meta.get("source") == "exec"
+                    break
+                entrypoint = entry.get("entrypoint")
+                if isinstance(entrypoint, str) and entrypoint:
+                    verdict = entrypoint.startswith("sdk-")
+                    break
+    except OSError:
+        return False
+    if verdict is None:
+        return False  # undecided yet (file still short): check again later
+    _headless_cache[path] = verdict
+    return verdict
+
+
 def session_files(config: Config, now: float | None = None) -> list[Path]:
     """Every live transcript to scan: *.jsonl directly in sessions_dir plus
     *.jsonl anywhere under each session_dirs root. Subagent transcripts are
@@ -51,15 +92,21 @@ def session_files(config: Config, now: float | None = None) -> list[Path]:
         root = Path(root)
         if root.is_dir():
             candidates.extend(p for p in root.rglob("*.jsonl") if "subagents" not in p.parts)
+    excludes = list(getattr(config, "session_exclude_globs", []) or [])
+    skip_headless = bool(getattr(config, "skip_headless_sessions", False))
     seen: set[Path] = set()
     files = []
     for path in sorted(candidates):
+        if excludes and any(fnmatch.fnmatch(str(path), pat) for pat in excludes):
+            continue
         try:
             real = path.resolve()
             mtime = path.stat().st_mtime
         except OSError:
             continue
         if real in seen or (max_age and now - mtime > max_age):
+            continue
+        if skip_headless and is_headless_session(path):
             continue
         seen.add(real)
         files.append(path)

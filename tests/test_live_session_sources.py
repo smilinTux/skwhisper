@@ -81,3 +81,37 @@ def test_extract_messages_codex_shape(tmp_path):
         ("user", "Please check the memory hooks on chiap08."),
         ("assistant", "The hooks are installed for all four harnesses."),
     ]
+
+
+def test_skip_headless_sessions_keeps_manual_and_t3(tmp_path):
+    from skwhisper import watcher
+
+    watcher._headless_cache.clear()
+    root = tmp_path / "live"
+    user = {"type": "user", "message": {"role": "user", "content": "hello there, check this"}}
+    _write(root / "claude" / "t3.jsonl", [{**user, "entrypoint": "t3-code", "cwd": "/home/x"}])
+    _write(root / "claude" / "cli.jsonl", [{**user, "entrypoint": "cli", "cwd": "/home/x"}])
+    _write(root / "claude" / "probe.jsonl", [{**user, "entrypoint": "sdk-cli", "cwd": "/home/x"}])
+    _write(root / "codex" / "rollout-t3.jsonl",
+           [{"type": "session_meta", "payload": {"originator": "T3 Code", "source": "vscode"}}])
+    _write(root / "codex" / "rollout-tui.jsonl",
+           [{"type": "session_meta", "payload": {"originator": "codex_cli_rs", "source": "cli"}}])
+    _write(root / "codex" / "rollout-exec.jsonl",
+           [{"type": "session_meta", "payload": {"originator": "codex_exec", "source": "exec"}}])
+
+    off = _config(tmp_path, session_dirs=[str(root)])
+    on = _config(tmp_path, session_dirs=[str(root)], skip_headless_sessions=True)
+
+    assert len(session_files(off)) == 6
+    assert sorted(p.name for p in session_files(on)) == [
+        "cli.jsonl", "rollout-t3.jsonl", "rollout-tui.jsonl", "t3.jsonl",
+    ]
+
+
+def test_session_exclude_globs(tmp_path):
+    root = tmp_path / "live"
+    _write(root / "manual" / "a.jsonl", [{"type": "user"}])
+    _write(root / "fleet-workers" / "w1" / "b.jsonl", [{"type": "user"}])
+    cfg = _config(tmp_path, session_dirs=[str(root)], session_exclude_globs=["*/fleet-workers/*"])
+
+    assert [p.name for p in session_files(cfg)] == ["a.jsonl"]
