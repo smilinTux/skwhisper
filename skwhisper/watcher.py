@@ -1,5 +1,6 @@
 """Transcript Watcher — monitors and digests OpenClaw session transcripts."""
 
+import fnmatch
 import json
 import time
 import logging
@@ -26,6 +27,90 @@ _CRON_KEYWORDS = (
 # Session sources (Hermes `sessions.source`, legacy Hermes `platform`) that are
 # automation, not a conversation with the agent's human.
 AUTOMATED_SOURCES = frozenset({"cron", "subagent", "oneshot", "system"})
+
+
+# Text part types across harnesses (Codex uses input_text / output_text).
+_TEXT_PART_TYPES = ("text", "input_text", "output_text")
+_INJECTED_PREFIXES = (
+    "# AGENTS.md instructions",
+    "<environment_context>",
+    "<user_instructions>",
+    "<permissions instructions>",
+)
+
+
+_headless_cache: dict[Path, bool] = {}
+
+
+def is_headless_session(path: Path, scan_lines: int = 40) -> bool:
+    """True for a headless one-shot transcript: Claude Code `claude -p` or an
+    SDK program (entrypoint ``sdk-*``) and `codex exec` (session_meta
+    originator ``codex_exec`` or source ``exec``). T3 Code threads (entrypoint
+    ``t3-code``, originator ``T3 Code``) and interactive CLI sessions are not
+    headless. Decided from the first lines, cached per path."""
+    if path in _headless_cache:
+        return _headless_cache[path]
+    verdict = None
+    try:
+        with open(path, "r") as f:
+            for _ in range(scan_lines):
+                line = f.readline()
+                if not line:
+                    break
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(entry, dict):
+                    continue
+                if entry.get("type") == "session_meta" and isinstance(entry.get("payload"), dict):
+                    meta = entry["payload"]
+                    verdict = meta.get("originator") == "codex_exec" or meta.get("source") == "exec"
+                    break
+                entrypoint = entry.get("entrypoint")
+                if isinstance(entrypoint, str) and entrypoint:
+                    verdict = entrypoint.startswith("sdk-")
+                    break
+    except OSError:
+        return False
+    if verdict is None:
+        return False  # undecided yet (file still short): check again later
+    _headless_cache[path] = verdict
+    return verdict
+
+
+def session_files(config: Config, now: float | None = None) -> list[Path]:
+    """Every live transcript to scan: *.jsonl directly in sessions_dir plus
+    *.jsonl anywhere under each session_dirs root. Subagent transcripts are
+    skipped (their parent session already carries the work), a file reached
+    twice (sessions_dir symlink and its target) is listed once, and files
+    older than session_max_age_days are left out when that limit is set."""
+    max_age = int(getattr(config, "session_max_age_days", 0) or 0) * 86400
+    now = time.time() if now is None else now
+    candidates = list(config.sessions_dir.glob("*.jsonl"))
+    for root in getattr(config, "session_dirs", []) or []:
+        root = Path(root)
+        if root.is_dir():
+            candidates.extend(p for p in root.rglob("*.jsonl") if "subagents" not in p.parts)
+    excludes = list(getattr(config, "session_exclude_globs", []) or [])
+    skip_headless = bool(getattr(config, "skip_headless_sessions", False))
+    seen: set[Path] = set()
+    files = []
+    for path in sorted(candidates):
+        if excludes and any(fnmatch.fnmatch(str(path), pat) for pat in excludes):
+            continue
+        try:
+            real = path.resolve()
+            mtime = path.stat().st_mtime
+        except OSError:
+            continue
+        if real in seen or (max_age and now - mtime > max_age):
+            continue
+        if skip_headless and is_headless_session(path):
+            continue
+        seen.add(real)
+        files.append(path)
+    return files
 
 
 def read_session_meta(path: Path | None) -> dict | None:
@@ -122,9 +207,16 @@ def extract_messages(jsonl_path: Path, offset: int = 0) -> tuple[list[dict], int
                 #   - Claude Code:     entry.type == "user" | "assistant", message.{role,content}
                 #   - Hermes:          entry.role at top level, content at top level
                 #                      (no "type", no "message" wrapper). Skip session_meta.
+                #   - Codex:           entry.type == "response_item",
+                #                      payload.{type: "message", role, content}
                 entry_type = entry.get("type")
                 top_role = entry.get("role")
-                if entry_type == "message":
+                payload = entry.get("payload")
+                if entry_type == "response_item" and isinstance(payload, dict):
+                    if payload.get("type") != "message":
+                        continue  # reasoning, tool calls and their outputs
+                    msg = payload
+                elif entry_type == "message":
                     msg = entry.get("message", {})
                 elif entry_type in ("user", "assistant"):
                     msg = entry.get("message", {}) or {"role": entry_type, "content": entry.get("content", "")}
@@ -149,7 +241,7 @@ def extract_messages(jsonl_path: Path, offset: int = 0) -> tuple[list[dict], int
                     # Content array — extract text parts only
                     text_parts = []
                     for part in content:
-                        if isinstance(part, dict) and part.get("type") == "text":
+                        if isinstance(part, dict) and part.get("type") in _TEXT_PART_TYPES:
                             text_parts.append(part.get("text", ""))
                         elif isinstance(part, str):
                             text_parts.append(part)
@@ -160,6 +252,10 @@ def extract_messages(jsonl_path: Path, offset: int = 0) -> tuple[list[dict], int
 
                 # Skip rehydration preambles (system context, not conversation)
                 if content.startswith("[SKMemory —") or content.startswith("=== Memory Rehydration"):
+                    continue
+                # Skip harness-injected instructions sent in a user turn (Codex
+                # puts AGENTS.md and its environment block there).
+                if role == "user" and content.lstrip().startswith(_INJECTED_PREFIXES):
                     continue
 
                 messages.append({
@@ -208,7 +304,7 @@ def scan_sessions(config: Config) -> list[dict]:
     results = []
 
     # Scan active .jsonl files
-    for path in sorted(sessions_dir.glob("*.jsonl")):
+    for path in session_files(config, now):
         session_id = path.stem
         session_state = state.get("sessions", {}).get(session_id, {})
 

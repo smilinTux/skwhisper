@@ -21,6 +21,21 @@ log = logging.getLogger("skwhisper.config")
 DEFAULTS = {
     "agent_name": _AGENT,
     "sessions_dir": Path.home() / ".skcapstone" / "agents" / _AGENT / "sessions",
+    # Extra live transcript roots, scanned recursively for *.jsonl (for example
+    # ~/.claude/projects, ~/.codex/sessions, ~/.pi/agent/sessions), so new
+    # sessions are picked up without a symlink farm in sessions_dir.
+    "session_dirs": [],
+    # Ignore transcripts not modified in this many days (0 = no limit). Keeps a
+    # newly added session_dirs root from backfilling its whole history.
+    "session_max_age_days": 0,
+    # Skip headless one-shot transcripts: Claude Code `claude -p` / SDK runs
+    # (entrypoint sdk-*) and `codex exec` (originator codex_exec). Those are
+    # probes and automation, not manual sessions. T3 Code threads and
+    # interactive terminal sessions are kept.
+    "skip_headless_sessions": False,
+    # fnmatch patterns on the transcript path to never digest (fleet worker
+    # transcript locations, for example).
+    "session_exclude_globs": [],
     "memory_dir": Path.home() / ".skcapstone" / "agents" / _AGENT / "memory",
     "state_dir": Path.home() / ".skcapstone" / "agents" / _AGENT / "skwhisper",
     "ollama_url": "http://192.168.0.100:11434",  # embeddings (mxbai) — Ollama on the GPU host
@@ -99,6 +114,12 @@ class Config:
             if k in self._data:
                 if isinstance(self._data[k], Path):
                     self._data[k] = Path(os.path.expanduser(v))
+                elif k == "session_exclude_globs":
+                    self._data[k] = [os.path.expanduser(p) for p in v]
+                elif isinstance(self._data[k], list):
+                    self._data[k] = [Path(os.path.expanduser(p)) for p in v]
+                elif isinstance(self._data[k], bool):
+                    self._data[k] = bool(v)
                 elif isinstance(self._data[k], int):
                     self._data[k] = int(v)
                 else:

@@ -177,6 +177,10 @@ def cmd_status(args):
     cron_digested = 0
     unknown_digested = 0
 
+    from .watcher import session_files
+
+    live = {p.stem: p for p in session_files(config)}
+
     for session_id, s in sessions.items():
         digested_at = s.get("digested_at", "")
         if digested_at == "skipped-too-few-messages":
@@ -199,7 +203,7 @@ def cmd_status(args):
                     last_digest_ts = digested_at
         else:
             # Not digested — check if file still exists and has enough messages
-            active = sessions_dir / f"{session_id}.jsonl"
+            active = live.get(session_id) or sessions_dir / f"{session_id}.jsonl"
             deleted = list(sessions_dir.glob(f"{session_id}.jsonl.deleted.*"))
             archived = list(sessions_dir.glob(f"{session_id}.jsonl.archived.*"))
             file_path = active if active.exists() else (deleted or archived or [None])[0]
@@ -214,8 +218,7 @@ def cmd_status(args):
                     n_pending += 1
 
     # Also count files on disk not yet tracked in state
-    for path in sessions_dir.glob("*.jsonl"):
-        sid = path.stem
+    for sid in live:
         if sid not in sessions:
             n_pending += 1
 

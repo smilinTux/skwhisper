@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 from .config import get_config, Config
 from .dates import event_date, resolve_relative_dates, session_event_at
-from .watcher import scan_sessions, format_messages_for_summary, mark_digested, classify_session, extract_messages, load_state
+from .watcher import scan_sessions, format_messages_for_summary, mark_digested, classify_session, extract_messages, load_state, session_files
 from .curator import curate_context
 from .patterns import update_patterns
 from .clients.ollama import OllamaClient
@@ -290,7 +290,7 @@ async def run_backlog_digest(config: Config, batch_size: int = 10) -> int:
     # Collect candidates: active .jsonl files + deleted/archived
     candidates = []
 
-    for path in sorted(sessions_dir.glob("*.jsonl")):
+    for path in session_files(config):
         session_id = path.stem
         if state.get("sessions", {}).get(session_id, {}).get("digested"):
             continue
