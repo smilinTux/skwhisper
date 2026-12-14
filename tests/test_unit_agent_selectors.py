@@ -47,3 +47,26 @@ def test_config_follows_skagent_first(monkeypatch):
     finally:
         monkeypatch.undo()
         importlib.reload(config)
+
+
+def test_shipped_unit_is_the_rendered_template():
+    shipped = (REPO / "skwhisper@.service").read_text()
+    assert shipped == cli.render_unit(**cli.SHIPPED_UNIT_PATHS)
+
+
+def test_unit_runs_the_venv_module_not_a_shim():
+    shipped = (REPO / "skwhisper@.service").read_text()
+    assert "ExecStart=%h/.skenv/bin/python -m skwhisper daemon" in shipped
+    assert ".local/bin/skwhisper" not in shipped.split("ExecStart=")[1].splitlines()[0]
+    assert "StartLimitBurst=5" in shipped
+    assert "StandardOutput=journal" in shipped
+
+
+def test_install_uses_this_interpreter(tmp_path, monkeypatch):
+    import sys
+
+    monkeypatch.setattr(cli.Path, "home", classmethod(lambda cls: tmp_path))
+    monkeypatch.setattr(cli.subprocess, "run", lambda args, **kw: None)
+    cli.cmd_install(SimpleNamespace(agent="aster", start=False))
+    text = (tmp_path / ".config/systemd/user/skwhisper@.service").read_text()
+    assert f"ExecStart={sys.executable} -m skwhisper daemon" in text

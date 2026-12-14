@@ -1,18 +1,31 @@
 [Unit]
-Description=SKWhisper — %i agent subconscious memory layer
+Description=SKWhisper, %i agent subconscious memory layer
 After=network.target
+# A crash loop must end as a failed unit (visible to --failed and alerts),
+# not restart forever. .41 crash-looped 7343 times unseen (2026-12-13).
+StartLimitIntervalSec=900
+StartLimitBurst=5
 
 [Service]
 Type=simple
-# %i = agent name (e.g. jarvis, aster, lumina)
-# %h = user home directory (resolved by systemd)
-ExecStart=%h/.local/bin/skwhisper daemon
+# %i = agent name (e.g. jarvis, aster, lumina). The per-agent config
+# ~/.skcapstone/agents/%i/config/skwhisper.toml is auto-loaded by Config.
+# Run the module with the venv interpreter that carries httpx and skmemory.
+# Not a shim: ~/.local/bin/skwhisper prepends the git checkout to PYTHONPATH,
+# which overrode the released tree `skcapstone deploy` points the unit at, and
+# not /usr/bin/python3, which lacks httpx on most hosts.
+ExecStart=%h/.skenv/bin/python -m skwhisper daemon
+# Source tree. `skcapstone deploy` rewrites both to the released sk-tools
+# export with a managed drop-in; these are the fallback for a plain install.
+WorkingDirectory=%h/clawd/projects/skwhisper
+Environment=PYTHONPATH=%h/clawd/projects/skwhisper
 # All three selectors, so a node-wide SKAGENT from environment.d cannot
 # turn skwhisper@aster into a second jarvis daemon (chi, 2026-11-09).
 Environment=SKAGENT=%i
 Environment=SKCAPSTONE_AGENT=%i
 Environment=SKMEMORY_AGENT=%i
-Environment=HOME=%h
+# Per-host Postgres endpoints; '-' = optional.
+EnvironmentFile=-%h/.config/skmemory/pg.env
 Restart=on-failure
 RestartSec=30
 

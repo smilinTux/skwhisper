@@ -295,6 +295,57 @@ def cmd_status(args):
     print(f"Patterns updated:    {patterns.get('updated_at', 'never')}")
 
 
+UNIT_TEMPLATE = """\
+[Unit]
+Description=SKWhisper, %i agent subconscious memory layer
+After=network.target
+# A crash loop must end as a failed unit (visible to --failed and alerts),
+# not restart forever. .41 crash-looped 7343 times unseen (2026-12-13).
+StartLimitIntervalSec=900
+StartLimitBurst=5
+
+[Service]
+Type=simple
+# %i = agent name (e.g. jarvis, aster, lumina). The per-agent config
+# ~/.skcapstone/agents/%i/config/skwhisper.toml is auto-loaded by Config.
+# Run the module with the venv interpreter that carries httpx and skmemory.
+# Not a shim: ~/.local/bin/skwhisper prepends the git checkout to PYTHONPATH,
+# which overrode the released tree `skcapstone deploy` points the unit at, and
+# not /usr/bin/python3, which lacks httpx on most hosts.
+ExecStart={python} -m skwhisper daemon
+# Source tree. `skcapstone deploy` rewrites both to the released sk-tools
+# export with a managed drop-in; these are the fallback for a plain install.
+WorkingDirectory={src}
+Environment=PYTHONPATH={src}
+# All three selectors, so a node-wide SKAGENT from environment.d cannot
+# turn skwhisper@aster into a second jarvis daemon (chi, 2026-11-09).
+Environment=SKAGENT=%i
+Environment=SKCAPSTONE_AGENT=%i
+Environment=SKMEMORY_AGENT=%i
+# Per-host Postgres endpoints; '-' = optional.
+EnvironmentFile=-%h/.config/skmemory/pg.env
+Restart=on-failure
+RestartSec=30
+
+# Log to journald (bounded + rotated). The old append:daemon.log was UNBOUNDED and
+# grew past 300M per agent, helping push a node to 99% disk (2026-08-15). View with:
+#   journalctl --user -u skwhisper@<agent> -f
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target
+"""
+
+#: How the repo's skwhisper@.service is rendered: the fleet layout.
+SHIPPED_UNIT_PATHS = {"python": "%h/.skenv/bin/python", "src": "%h/clawd/projects/skwhisper"}
+
+
+def render_unit(python: str, src: str) -> str:
+    """The skwhisper@ template unit for this interpreter and source tree."""
+    return UNIT_TEMPLATE.replace("{python}", python).replace("{src}", src)
+
+
 def cmd_install(args):
     """Install the systemd user service template and enable it for an agent."""
     agent = getattr(args, "agent", None) or os.environ.get("SKCAPSTONE_AGENT", "lumina")
@@ -302,35 +353,12 @@ def cmd_install(args):
     service_dir = home / ".config" / "systemd" / "user"
     service_dir.mkdir(parents=True, exist_ok=True)
 
-    # Find the skwhisper binary
-    skwhisper_bin = Path(sys.argv[0]).resolve()
-
-    # Write the template service file
+    # Same template the repo ships (skwhisper@.service), rendered with this
+    # interpreter and this source tree.
     template_path = service_dir / "skwhisper@.service"
-    template_content = f"""\
-[Unit]
-Description=SKWhisper — %i agent subconscious memory layer
-After=network.target
-
-[Service]
-Type=simple
-ExecStart={skwhisper_bin} daemon
-# All three selectors, so a node-wide SKAGENT from environment.d cannot
-# turn skwhisper@aster into a second jarvis daemon (chi, 2026-11-09).
-Environment=SKAGENT=%i
-Environment=SKCAPSTONE_AGENT=%i
-Environment=SKMEMORY_AGENT=%i
-Environment=HOME={home}
-Restart=on-failure
-RestartSec=30
-# Log to journald (bounded + rotated). The old append:daemon.log was UNBOUNDED and
-# grew past 300M per agent, helping push a node to 99% disk (2026-08-15).
-StandardOutput=journal
-StandardError=journal
-
-[Install]
-WantedBy=default.target
-"""
+    template_content = render_unit(
+        python=sys.executable, src=str(Path(__file__).resolve().parents[1])
+    )
     template_path.write_text(template_content)
     print(f"→ Wrote service template: {template_path}")
 
@@ -354,7 +382,7 @@ WantedBy=default.target
         print(f"  systemctl --user start skwhisper@{agent}")
 
     print(f"\nLogs:")
-    print(f"  tail -f {state_dir}/daemon.log")
+    print(f"  journalctl --user -u skwhisper@{agent} -f")
     print(f"\nStatus:")
     print(f"  SKCAPSTONE_AGENT={agent} skwhisper status")
 
