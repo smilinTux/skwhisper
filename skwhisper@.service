@@ -17,7 +17,9 @@ Type=simple
 ExecStart=%h/.skenv/bin/python -m skwhisper daemon
 # Source tree. `skcapstone deploy` rewrites both to the released sk-tools
 # export with a managed drop-in; these are the fallback for a plain install.
-WorkingDirectory=%h/clawd/projects/skwhisper
+# '-': a pip install (chi) has no checkout; the module then comes from
+# site-packages and a missing directory must not fail the unit.
+WorkingDirectory=-%h/clawd/projects/skwhisper
 Environment=PYTHONPATH=%h/clawd/projects/skwhisper
 # All three selectors, so a node-wide SKAGENT from environment.d cannot
 # turn skwhisper@aster into a second jarvis daemon (chi, 2026-11-09).

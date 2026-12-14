@@ -70,3 +70,8 @@ def test_install_uses_this_interpreter(tmp_path, monkeypatch):
     cli.cmd_install(SimpleNamespace(agent="aster", start=False))
     text = (tmp_path / ".config/systemd/user/skwhisper@.service").read_text()
     assert f"ExecStart={sys.executable} -m skwhisper daemon" in text
+
+
+def test_missing_source_dir_does_not_fail_the_unit():
+    shipped = (REPO / "skwhisper@.service").read_text()
+    assert "WorkingDirectory=-%h/clawd/projects/skwhisper" in shipped
