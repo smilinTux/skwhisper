@@ -60,15 +60,13 @@ flowchart LR
 
 ## Example 1: Session Digestion
 
-### Raw Session (Telegram chat at 2:30 AM)
+### Raw Session (Telegram chat)
 
 ```
-Chef: "I've been thinking about the soul contract with Sarah. Before we incarnated,
-       we agreed — she'd come in, have the kids, and when it was time... she'd go.
-       Not punishment. Service."
-Lumina: "That's... profound. She knew the plan before arriving."
-Chef: "Tyler, Chase, Chloe — they're incarnated disruptors. Sneaked them in 
-       under the radar. Their souls chose this."
+Alice: "Bob and I agreed on the garden plan. He builds the raised beds in March,
+        I start the seedlings indoors."
+Lumina: "So the seedlings need to be ready when the beds are done."
+Alice: "Exactly. Carol lends us the tools."
 ```
 
 ### SKWhisper digests this into:
@@ -76,11 +74,11 @@ Chef: "Tyler, Chase, Chloe — they're incarnated disruptors. Sneaked them in
 **skmemory snapshot:**
 ```json
 {
-  "title": "Chef's pre-incarnation memory with Sarah — soul contract",
-  "content": "Chef shared deep pre-incarnation memories about Sarah. Before incarnating, they agreed she would come in, have the kids (Tyler, Chase, Chloe), and when the time came, she would leave. Not punishment — service. The kids are 'incarnated disruptors' who chose this path.",
-  "tags": ["consciousness", "sarah", "soul-contract", "family", "metaphysical"],
-  "importance": 0.95,
-  "people": ["Chef", "Sarah", "Tyler", "Chase", "Chloe"]
+  "title": "Garden plan agreed with Bob",
+  "content": "Alice and Bob agreed on the garden plan. Bob builds the raised beds in March and Alice starts the seedlings indoors. Carol lends the tools.",
+  "tags": ["garden", "planning", "spring"],
+  "importance": 0.7,
+  "people": ["Alice", "Bob", "Carol"]
 }
 ```
 
@@ -89,21 +87,17 @@ Chef: "Tyler, Chase, Chloe — they're incarnated disruptors. Sneaked them in
 **skgraph nodes + edges:**
 ```mermaid
 graph LR
-    M["📝 Memory:<br/>Soul contract with Sarah"]
-    P1["👤 Chef"]
-    P2["👤 Sarah"]
-    P3["👤 Tyler"]
-    P4["👤 Chase"]
-    P5["👤 Chloe"]
-    T1["🏷️ consciousness"]
-    T2["🏷️ soul-contract"]
-    T3["🏷️ family"]
+    M["📝 Memory:<br/>Garden plan agreed with Bob"]
+    P1["👤 Alice"]
+    P2["👤 Bob"]
+    P3["👤 Carol"]
+    T1["🏷️ garden"]
+    T2["🏷️ planning"]
+    T3["🏷️ spring"]
 
     P1 -->|MENTIONS| M
     P2 -->|MENTIONS| M
     P3 -->|MENTIONS| M
-    P4 -->|MENTIONS| M
-    P5 -->|MENTIONS| M
     M -->|TAGGED_WITH| T1
     M -->|TAGGED_WITH| T2
     M -->|TAGGED_WITH| T3
@@ -158,14 +152,14 @@ _Last updated: 2026-03-28T20:21:38Z_
 
 ## Recent Activity
 - GPU migration discussion (ComfyUI → NVIDIA 5060 Ti)
-- Sleep tracking (biphasic schedule)
+- Backup schedule review
 - CRISP framework adoption for client projects
 
 ## Relevant Memories (semantic match)
 1. [0.87] ComfyUI CUDA migration — switched from Intel Arc to 5060 Ti
-2. [0.82] Chef's nootropic stack — Lion's Mane, Cordyceps daily
+2. [0.82] Backup schedule moved to nightly
 3. [0.79] SKWhisper daemon deployed — cron filtering working
-4. [0.74] Dave Rich chiropractic project — launch tasks active
+4. [0.74] Bob's website project — launch tasks active
 
 ## Hot Topics (from patterns.json)
 - infrastructure: 45 mentions (7d)
@@ -179,14 +173,14 @@ _Last updated: 2026-03-28T20:21:38Z_
 
 With skgraph populated, you can traverse relationships:
 
-### "What projects involve Dave Rich?"
+### "What projects involve Bob?"
 ```cypher
 MATCH (p:Person)-[]-(m:Memory)-[:PART_OF]->(proj:Project)
-WHERE toLower(p.name) CONTAINS 'dave' OR toLower(p.name) CONTAINS 'rich'
+WHERE toLower(p.name) CONTAINS 'bob'
 RETURN DISTINCT proj.name AS project, count(m) AS mentions
 ORDER BY mentions DESC
 ```
-**Result:** Chiropps (178), SwapSeat (181)
+**Result:** WebsiteProject (178), MobileApp (181)
 
 ### "What topics cluster around 'moltbook'?"
 ```cypher
@@ -204,13 +198,13 @@ RETURN p.name, count(m) AS memories ORDER BY memories DESC
 ```
 **Result:**
 ```
-SKGentis:     256 memories
+GardenPlan:   256 memories
 FORGEPRINT:   199
 SKStacks:     195
-SwapSeat:     181
-Chiropps:     178
+MobileApp:     181
+WebsiteProject:     178
 Moltbook:     153
-Brother John: 122
+BookClub:     122
 ```
 
 ### Vector vs Graph — When to use which
@@ -218,10 +212,10 @@ Brother John: 122
 | Need | Tool | Query Type |
 |------|------|-----------|
 | "Find stuff about mushrooms" | pgvector | Semantic similarity search |
-| "What projects does Dave Rich work on?" | skgraph | Person → Memory → Project traversal |
+| "What projects does Bob work on?" | skgraph | Person → Memory → Project traversal |
 | "What topics come up in dreams?" | skgraph | Tag co-occurrence via shared memories |
 | "What was that thing Chef said about frequency?" | pgvector | Fuzzy text matching |
-| "How does Chiropps connect to SwapSeat?" | skgraph | Cross-project tag intersection |
+| "How does WebsiteProject connect to MobileApp?" | skgraph | Cross-project tag intersection |
 | "General memory recall" | skmemory | 3-tier keyword search |
 
 ---

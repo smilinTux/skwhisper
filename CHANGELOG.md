@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Changed
+- Private project names are out of the code. Set `SKWHISPER_PROJECTS` (comma-separated) to tag
+  memories with your own projects in the graph.
+
 ### Fixed
 - `skwhisper@.service` (and the unit `skwhisper install` writes) set only
   `SKCAPSTONE_AGENT=%i`. `config.py` reads `SKAGENT` first and environment.d

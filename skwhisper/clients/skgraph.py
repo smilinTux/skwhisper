@@ -24,8 +24,9 @@ GRAPH_NAME  = f"{os.environ.get('SKAGENT') or os.environ.get('SKCAPSTONE_AGENT')
 
 # Known projects for auto-linking
 KNOWN_PROJECTS = [
-    "SKStacks", "Chiropps", "SwapSeat", "SKGentis", "SKWhisper",
-    "Brother John", "FORGEPRINT", "NAMStacks", "Sovereign AI",
+    "SKStacks", "SKWhisper", "FORGEPRINT", "NAMStacks", "Sovereign AI",
+    # Private project names stay out of the repo: comma-separated, per host.
+    *(p.strip() for p in os.environ.get("SKWHISPER_PROJECTS", "").split(",") if p.strip()),
 ]
 
 
